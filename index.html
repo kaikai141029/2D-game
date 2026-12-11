@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CRIMSON GEAR BLADE</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+  body { background: #0b090c; color: #f2e9e9; font-family: sans-serif; overflow: hidden; display: flex; align-items: center; justify-content: center; height: 100vh; }
+  #box { position: relative; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; background: #140c10; border: 2px solid #8a1122; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; }
+  #menu { position: absolute; inset: 0; background: #16090e; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10; }
+  h1 { font-size: 22px; color: #ff2a44; text-align: center; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; margin: 8px 0; overflow: hidden; }
+  .panel { background: #220e15; border: 1px solid #6e121e; border-radius: 6px; padding: 8px; overflow-y: auto; }
+  .panel h2 { font-size: 12px; color: #ff6677; margin-bottom: 6px; }
+  .list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  button { background: #1a0c10; border: 1px solid #551822; color: #eee; padding: 6px; font-size: 11px; border-radius: 4px; cursor: pointer; }
+  button.sel { background: #7a1020; border-color: #ff4455; font-weight: bold; }
+  button.lock { opacity: 0.4; cursor: not-allowed; }
+  #desc { font-size: 11px; color: #ffaaaa; margin-top: 6px; }
+  #startBtn { background: #c9142e; font-size: 16px; font-weight: bold; padding: 10px; border-color: #ff7788; }
+  #ui { position: absolute; inset: 0; pointer-events: none; display: none; }
+  .cbtn { position: absolute; pointer-events: auto; background: rgba(40,12,20,0.75); border: 1.5px solid #ff4455; border-radius: 50%; width: 52px; height: 52px; font-size: 11px; font-weight: bold; touch-action: none; }
+  .cbtn:active { background: #d91632; }
+  #bL { left: 2%; bottom: 6%; } #bR { left: 10%; bottom: 6%; } #bJ { left: 6%; bottom: 22%; } #bD { left: 18%; bottom: 6%; border-color: #ffaa44; }
+  #bDual { right: 26%; bottom: 6%; border-color: #ff1133; }
+  #bN1 { right: 17%; bottom: 6%; width: 58px; height: 58px; } #bN2 { right: 9%; bottom: 16%; }
+  #bS1 { right: 17%; bottom: 26%; border-color: #ff0066; } #bS2 { right: 9%; bottom: 35%; border-color: #ff0066; }
+  #bP { right: 2%; bottom: 6%; border-color: #66ccff; } #bG { right: 2%; bottom: 24%; border-color: #cc66ff; }
+  #bMenu { right: 2%; top: 2%; width: 60px; height: 28px; border-radius: 6px; }
+  #res { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 20; }
+</style>
+</head>
+<body>
+<div id="box">
+  <canvas id="cv" width="960" height="540"></canvas>
+  <div id="menu">
+    <h1>CRIMSON GEAR BLADE</h1>
+    <div class="grid">
+      <div class="panel"><h2>BOSS SELECT (全12体)</h2><div class="list" id="bossList"></div></div>
+      <div class="panel">
+        <h2>NORMAL (2つ選択)</h2><div class="list" id="nList"></div>
+        <h2 style="margin-top:8px;">SPECIAL (2つ選択)</h2><div class="list" id="sList"></div>
+        <div id="desc">PC操作: AD移動 / Wジャンプ / Shift回避 / JK通常技 / UI大技 / Lパリィ / O鎖鈎 / Q二刀流</div>
+      </div>
+    </div>
+    <button id="startBtn">BATTLE START</button>
+  </div>
+  <div id="ui">
+    <button class="cbtn" id="bL">◀</button><button class="cbtn" id="bR">▶</button>
+    <button class="cbtn" id="bJ">JUMP</button><button class="cbtn" id="bD">回避</button>
+    <button class="cbtn" id="bDual">二刀流</button>
+    <button class="cbtn" id="bN1">N1</button><button class="cbtn" id="bN2">N2</button>
+    <button class="cbtn" id="bS1">SP1</button><button class="cbtn" id="bS2">SP2</button>
+    <button class="cbtn" id="bP">パリィ</button><button class="cbtn" id="bG">鎖鈎</button>
+    <button class="cbtn" id="bMenu">MENU</button>
+  </div>
+  <div id="res"><h2 id="resT" style="font-size:32px;margin-bottom:14px;"></h2><button id="reBtn">戻る</button></div>
+</div>
+<script>
+(function(){
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const BOSSES = [
+    { name: '1. 紅蓮の巨蛙', ok: true, hp: 1800 }, { name: '2. 黒鉄の巨亀', ok: false },
+    { name: '3. 深紅の大蜘蛛', ok: false }, { name: '4. 熔岩の巨岩人', ok: false },
+    { name: '5. 砂塵の大蛇', ok: false }, { name: '6. 虚影の魔導人形', ok: false },
+    { name: '7. 双頭の黒狼', ok: false }, { name: '8. 歯車の巨鳥', ok: false },
+    { name: '9. 深淵の歯車竜', ok: false }, { name: '10. 紅蓮の重装騎士', ok: false },
+    { name: '11. 刻限の時計魔神', ok: false }, { name: '12. 終焉の覇王', ok: false }
+  ];
+  const NSKILLS = [
+    { id: 'accel', name: '連続加速コンボ', d: '4段斬(3段2hit/4段強撃)。1hit毎CD-0.025s(最短0.5s)&火力+1%(最大50回=1.5倍)' },
+    { id: 'wave',  name: '飛翔斬撃コンボ', d: '3段斬撃波(1下上小/2上下小/3溜め大)。CD2.0秒' },
+    { id: 'cnt',   name: '刻限・残像返し', d: '反撃斬り。命中時コンボ+5(CD3.0s)' },
+    { id: 'up',    name: '鎖歯車・天昇斬', d: '打ち上げ跳躍斬り(CD2.5s)' },
+    { id: 'cyc',   name: '黒赤の旋風円舞', d: '周囲回転3連撃＆敵弾消去(CD3.0s)' },
+    { id: 'prc',   name: '重撃・時計針穿孔', d: '単発高火力突き＆ひるみ(CD4.0s)' }
+  ];
+  const SSKILLS = [
+    { id: 'dash',  name: '紅蓮の瞬閃突', d: '無敵高速突進4連撃(CD10s)' },
+    { id: 'l80',   name: '刻限の運命刃', d: '咲夜L80風・高速5重斬撃(CD3s)' },
+    { id: 'clone', name: '紅蓮の残響分身', d: '6秒間分身がノーマル技コピー＆ヒット2倍(CD8s)' }
+  ];
+
+  let selN = new Array('accel', 'wave'), selS = new Array('l80', 'clone'), state = 'MENU', last = 0;
+  const keys = {}, GY = 460;
+  let p = {}, b = {}, projs = new Array(), efs = new Array(), txts = new Array();
+
+  function drawMenu() {
+    const bl = document.getElementById('bossList'); bl.innerHTML = '';
+    BOSSES.forEach((v, i) => {
+      const bt = document.createElement('button');
+      bt.textContent = v.name + (v.ok ? '' : ' (準備中)');
+      bt.className = i === 0 ? 'sel' : 'lock';
+      bl.appendChild(bt);
+    });
+    const nl = document.getElementById('nList'); nl.innerHTML = '';
+    NSKILLS.forEach(s => {
+      const bt = document.createElement('button'); bt.textContent = s.name;
+      if (selN.includes(s.id)) bt.className = 'sel';
+      bt.onclick = () => {
+        document.getElementById('desc').textContent = s.d;
+        if (!selN.includes(s.id)) { selN.shift(); selN.push(s.id); drawMenu(); }
+      };
+      nl.appendChild(bt);
+    });
+    const sl = document.getElementById('sList'); sl.innerHTML = '';
+    SSKILLS.forEach(s => {
+      const bt = document.createElement('button'); bt.textContent = s.name;
+      if (selS.includes(s.id)) bt.className = 'sel';
+      bt.onclick = () => {
+        document.getElementById('desc').textContent = s.d;
+        if (!selS.includes(s.id)) { selS.shift(); selS.push(s.id); drawMenu(); }
+      };
+      sl.appendChild(bt);
+    });
+  }
+  drawMenu();
+
+  function startBattle() {
+    p = { x: 200, y: GY, vx: 0, vy: 0, dir: 1, hp: 100, mhp: 100, gnd: true, dual: false, dCd: 0, inv: 0, dod: 0, par: 0, pCd: 0, grp: null, gCd: 0, cmb: 0, cT: 0, s1: 0, s2: 0, stT: 0, cdN: new Array(0, 0), cdS: new Array(0, 0), cln: 0, sw: 0 };
+    b = { name: BOSSES.at(0).name, x: 720, y: GY, vx: 0, vy: 0, hp: 1800, mhp: 1800, dir: -1, st: 'IDLE', nxt: 'JUMP', t: 1.2, idx: 0, tng: 0, fl: 0 };
+    projs = new Array(); efs = new Array(); txts = new Array();
+    document.getElementById('bN1').textContent = NSKILLS.find(s => s.id === selN.at(0)).name.slice(0, 4);
+    document.getElementById('bN2').textContent = NSKILLS.find(s => s.id === selN.at(1)).name.slice(0, 4);
+    document.getElementById('bS1').textContent = SSKILLS.find(s => s.id === selS.at(0)).name.slice(0, 4);
+    document.getElementById('bS2').textContent = SSKILLS.find(s => s.id === selS.at(1)).name.slice(0, 4);
+    document.getElementById('menu').style.display = 'none';
+    document.getElementById('ui').style.display = 'block';
+    document.getElementById('res').style.display = 'none';
+    state = 'PLAY';
+  }
+
+  function toMenu() {
+    state = 'MENU';
+    document.getElementById('menu').style.display = 'flex';
+    document.getElementById('ui').style.display = 'none';
+    document.getElementById('res').style.display = 'none';
+  }
+
+  function jump() { if (p.gnd) { p.vy = p.dual ? -650 : -580; p.gnd = false; } }
+  function dodge() { if (p.dod <= 0) { p.dod = 0.8; p.inv = 0.35; p.vx = p.dir * (p.dual ? 760 : 640); } }
+  function dual() { if (p.dCd <= 0) { p.dual = !p.dual; p.dCd = 0.2; addEf('ring', p.x, p.y - 32, '#ff0033', 60); } }
+  function parry() { if (p.pCd <= 0) { p.par = p.dual ? 0.25 : 0.35; p.pCd = 0.7; addEf('ring', p.x + p.dir * 20, p.y - 35, '#66ccff', 45); } }
+  function grapple() {
+    if (p.gCd <= 0) {
+      p.gCd = 1.2; p.inv = 0.25;
+      p.grp = Math.abs(b.x - p.x) < 480 ? { tx: b.x - p.dir * 60, ty: b.y - 60, t: 0.22 } : { tx: p.x + p.dir * 220, ty: 80, t: 0.25 };
+    }
+  }
+  function hitBoss(base, hits, isAcc, idx) {
+    const mult = (p.dual ? 0.75 : 1) * (1 + p.cmb * 0.01);
+    const total = p.dual ? hits * 2 : hits;
+    for (let i = 0; i < total; i++) {
+      const dmg = Math.round(base * mult);
+      b.hp = Math.max(0, b.hp - dmg); b.fl = 0.08;
+      if (p.cmb < 50) p.cmb++;
+      p.cT = p.cln > 0 ? 2.0 : 1.0;
+      txts.push({ x: b.x + (Math.random() - 0.5) * 60, y: b.y - 50 - Math.random() * 60, txt: String(dmg), c: p.cmb >= 50 ? '#ffdd44' : '#ff4455', l: 0.7 });
+    }
+    if (isAcc && idx !== null) p.cdN[idx] = Math.max(0.5, 1.0 - Math.min(20, p.cmb) * 0.025);
+    if (b.hp <= 0) { state = 'END'; document.getElementById('resT').textContent = 'VICTORY!! MAX COMBO: ' + p.cmb; document.getElementById('res').style.display = 'flex'; }
+  }
+
+  function useN(idx, clone) {
+    if (!clone && p.cdN.at(idx) > 0) return;
+    const id = selN.at(idx);
+    const inR = Math.abs((p.x + p.dir * 75) - b.x) < 155 && Math.abs((p.y - 30) - (b.y - 60)) < 110;
+    if (!clone) { p.sw = 0.2; p.stT = 1.2; }
+    if (id === 'accel') {
+      const st = p.s1;
+      if (!clone) { p.s1 = (p.s1 + 1) % 4; p.cdN[idx] = Math.max(0.5, 1.0 - Math.min(20, p.cmb) * 0.025); }
+      addEf('slash', p.x + p.dir * 55, p.y - 35, '#ff2233', st === 3 ? 105 : 75);
+      if (inR) hitBoss(st === 3 ? 36 : (st === 2 ? 15 : 18), st === 2 ? 2 : 1, true, idx);
+    } else if (id === 'wave') {
+      const st = p.s2;
+      if (!clone) { p.s2 = (p.s2 + 1) % 3; p.cdN[idx] = st === 2 ? 2.0 : 0.28; }
+      const big = st === 2;
+      projs.push({ fp: true, x: p.x + p.dir * 35, y: p.y - 35, vx: p.dir * (big ? 680 : 560), vy: 0, r: big ? 28 : 14, dmg: big ? 32 : 16, c: '#ff2244', l: 1.4 });
+    } else if (id === 'cnt') {
+      if (!clone) p.cdN[idx] = 3.0;
+      addEf('ring', p.x + p.dir * 45, p.y - 35, '#ff3355', 85);
+      if (inR) { p.cmb = Math.min(50, p.cmb + 5); hitBoss(40, 1, false, null); }
+    } else if (id === 'up') {
+      if (!clone) { p.cdN[idx] = 2.5; p.vy = -520; p.gnd = false; }
+      addEf('slash', p.x + p.dir * 45, p.y - 55, '#ff2244', 90);
+      if (inR) hitBoss(32, 1, false, null);
+    } else if (id === 'cyc') {
+      if (!clone) p.cdN[idx] = 3.0;
+      addEf('ring', p.x, p.y - 35, '#ff1144', 95);
+      projs.forEach(pr => { if (!pr.fp && Math.hypot(pr.x - p.x, pr.y - (p.y - 35)) < 105) pr.l = 0; });
+      if (inR) hitBoss(15, 3, false, null);
+    } else if (id === 'prc') {
+      if (!clone) p.cdN[idx] = 4.0;
+      addEf('beam', p.x + p.dir * 80, p.y - 35, '#ff0022', 120);
+      if (inR) { hitBoss(55, 1, false, null); if (b.st !== 'STUN') b.t += 0.35; }
+    }
+    if (!clone && p.cln > 0) setTimeout(() => { if (state === 'PLAY') useN(idx, true); }, 140);
+  }
+
+  function useS(idx) {
+    if (p.cdS.at(idx) > 0) return;
+    const id = selS.at(idx);
+    if (id === 'dash') {
+      p.cdS[idx] = 10.0; p.inv = 0.85; p.vx = p.dir * 950;
+      addEf('beam', p.x + p.dir * 120, p.y - 35, '#ff1133', 180);
+      if (Math.abs(b.x - p.x) < 320) hitBoss(30, 4, false, null);
+    } else if (id === 'l80') {
+      p.cdS[idx] = 3.0; addEf('ring', b.x, b.y - 70, '#ff1144', 140);
+      for (let i = 0; i < 5; i++) setTimeout(() => { if (state === 'PLAY') { addEf('slash', b.x + (Math.random() - 0.5) * 60, b.y - 70, '#ff0033', 110); hitBoss(15, 1, false, null); } }, i * 55);
+    } else if (id === 'clone') {
+      p.cdS[idx] = 8.0; p.cln = 6.0; addEf('ring', p.x, p.y - 35, '#ff2244', 110);
+      if (Math.abs(b.x - p.x) < 180) hitBoss(30, 2, false, null);
+    }
+  }
+  function addEf(tp, x, y, c, sz) { efs.push({ tp: tp, x: x, y: y, c: c, sz: sz, dir: p.dir, l: 0.25 }); }
+
+  function hitPlayer(dmg) {
+    if (p.inv > 0) return;
+    if (p.par > 0) {
+      p.par = 0; p.inv = 0.5; p.cT = 2.0; b.st = 'STUN'; b.t = 1.8;
+      txts.push({ x: p.x, y: p.y - 80, txt: 'PARRY!!', c: '#66ddff', l: 0.8 });
+      return;
+    }
+    p.hp = Math.max(0, p.hp - dmg); p.inv = 0.8;
+    txts.push({ x: p.x, y: p.y - 70, txt: '-' + dmg, c: '#ff3333', l: 0.8 });
+    if (p.hp <= 0) { state = 'END'; document.getElementById('resT').textContent = 'DEFEATED...'; document.getElementById('res').style.display = 'flex'; }
+  }
+
+  function update(dt) {
+    p.cdN[0] = Math.max(0, p.cdN.at(0) - dt); p.cdN[1] = Math.max(0, p.cdN.at(1) - dt);
+    p.cdS[0] = Math.max(0, p.cdS.at(0) - dt); p.cdS[1] = Math.max(0, p.cdS.at(1) - dt);
+    p.dCd = Math.max(0, p.dCd - dt); p.dod = Math.max(0, p.dod - dt); p.pCd = Math.max(0, p.pCd - dt);
+    p.gCd = Math.max(0, p.gCd - dt); p.inv = Math.max(0, p.inv - dt); p.par = Math.max(0, p.par - dt);
+    p.cln = Math.max(0, p.cln - dt); p.sw = Math.max(0, p.sw - dt);
+
+    if (p.cdN.at(0) <= 0 && p.cdN.at(1) <= 0 && p.cmb > 0) { p.cT -= dt; if (p.cT <= 0) { p.cmb = 0; p.s1 = 0; } }
+    if (p.stT > 0) { p.stT -= dt; if (p.stT <= 0) { p.s1 = 0; p.s2 = 0; } }
+
+    if (p.grp) {
+      p.grp.t -= dt; p.x += (p.grp.tx - p.x) * 14 * dt; p.y += (p.grp.ty - p.y) * 14 * dt; p.vy = 0; p.gnd = false;
+      if (p.grp.t <= 0) p.grp = null;
+    } else {
+      const spd = p.dual ? 390 : 300;
+      let md = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      if (md !== 0) { p.dir = md; p.vx = md * spd; } else { p.vx *= 0.75; }
+      p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y >= GY) { p.y = GY; p.vy = 0; p.gnd = true; }
+    }
+    p.x = Math.max(30, Math.min(930, p.x));
+
+    b.fl = Math.max(0, b.fl - dt); b.t -= dt;
+    if (b.st === 'IDLE') {
+      b.dir = p.x < b.x ? -1 : 1;
+      if (b.t <= 0) { const pts = new Array('JUMP', 'TONGUE', 'SLAM', 'SPIT'); b.nxt = pts.at(b.idx++ % 4); b.st = 'TELE'; b.t = 0.65; }
+    } else if (b.st === 'TELE' && b.t <= 0) {
+      b.st = b.nxt;
+      if (b.st === 'JUMP') { b.vy = -760; b.vx = (p.x - b.x) * 1.1; b.t = 1.4; }
+      else if (b.st === 'TONGUE') { b.tng = 0; b.t = 0.75; }
+      else if (b.st === 'SLAM') { b.t = 0.6; projs.push({ fp: false, x: b.x + b.dir * 70, y: GY - 18, vx: b.dir * 430, vy: 0, r: 22, dmg: 18, c: '#ff2244', l: 2.2 }); }
+      else if (b.st === 'SPIT') {
+        b.t = 0.9;
+        for (let i = 0; i < 3; i++) setTimeout(() => { if (state === 'PLAY' && b.st !== 'STUN') projs.push({ fp: false, x: b.x + b.dir * 75, y: b.y - 75, vx: b.dir * (320 + i * 85), vy: -260 - i * 40, gr: 650, r: 16, dmg: 15, c: '#ff3366', l: 2.5 }); }, i * 180);
+      }
+    } else if (b.st === 'JUMP') {
+      b.vy += 1400 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.y >= GY) { b.y = GY; b.vy = 0; b.vx = 0; if (Math.abs(p.x - b.x) < 110 && p.y > GY - 50) hitPlayer(22); b.st = 'IDLE'; b.t = 1.2; }
+    } else if (b.st === 'TONGUE') {
+      b.tng = Math.sin((1 - b.t / 0.75) * Math.PI) * 280;
+      if (Math.abs(p.x - (b.x + b.dir * (70 + b.tng))) < 40 && p.y > GY - 75) hitPlayer(20);
+      if (b.t <= 0) { b.tng = 0; b.st = 'IDLE'; b.t = 1.1; }
+    } else if (b.t <= 0) { b.st = 'IDLE'; b.t = 1.1; }
+    b.x = Math.max(100, Math.min(860, b.x));
+
+    projs.forEach(pr => {
+      pr.l -= dt; if (pr.gr) pr.vy += pr.gr * dt; pr.x += pr.vx * dt; pr.y += pr.vy * dt;
+      if (pr.y > GY) pr.l = 0;
+      if (pr.fp && Math.abs(pr.x - b.x) < 95 && Math.abs(pr.y - (b.y - 65)) < 80) { hitBoss(pr.dmg, 1, false, null); pr.l = 0; }
+      else if (!pr.fp && Math.hypot(pr.x - p.x, pr.y - (p.y - 32)) < pr.r + 18) { hitPlayer(pr.dmg); pr.l = 0; }
+    });
+    projs = projs.filter(pr => pr.l > 0);
+    efs.forEach(ef => ef.l -= dt); efs = efs.filter(ef => ef.l > 0);
+    txts.forEach(t => { t.l -= dt; t.y -= 45 * dt; }); txts = txts.filter(t => t.l > 0);
+  }
+
+  function drawChar(x, y, dir, cln) {
+    ctx.save();
+    if (cln) ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#181418'; ctx.strokeStyle = '#ff2a44'; ctx.lineWidth = 2;
+    ctx.fillRect(x - 14, y - 56, 28, 46); ctx.strokeRect(x - 14, y - 56, 28, 46);
+    ctx.beginPath(); ctx.arc(x, y - 64, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.translate(x + dir * 10, y - 34);
+    ctx.rotate(p.sw > 0 ? (dir === 1 ? 0.5 : 2.6) : (dir === 1 ? -0.45 : 3.6));
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.fillRect(0, -5, 80, 10); ctx.strokeRect(0, -5, 80, 10);
+    ctx.restore();
+    if (p.dual) {
+      ctx.save(); ctx.translate(x - dir * 6, y - 38); ctx.rotate(dir === 1 ? -0.7 : 3.8);
+      ctx.fillStyle = 'rgba(40,0,10,0.8)'; ctx.fillRect(0, -5, 80, 10); ctx.strokeRect(0, -5, 80, 10);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#120a0e'; ctx.fillRect(0, 0, 960, 540);
+    ctx.fillStyle = '#1f1015'; ctx.fillRect(0, GY, 960, 80);
+    ctx.fillStyle = b.fl > 0 ? '#fff' : (b.st === 'TELE' ? '#881122' : '#241218');
+    ctx.strokeStyle = b.st === 'STUN' ? '#66ddff' : '#ff2244'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y - 65, 85, 65, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff1133'; ctx.beginPath(); ctx.arc(b.x + b.dir * 45, b.y - 115, 16, 0, Math.PI * 2); ctx.fill();
+    if (b.tng > 0) ctx.fillRect(b.dir === 1 ? b.x + 60 : b.x - 60 - b.tng, b.y - 55, b.tng, 16);
+
+    if (p.grp) { ctx.strokeStyle = '#ff2244'; ctx.beginPath(); ctx.moveTo(p.x, p.y - 35); ctx.lineTo(p.grp.tx, p.grp.ty); ctx.stroke(); }
+    if (p.cln > 0) drawChar(p.x - p.dir * 32, p.y, p.dir, true);
+    drawChar(p.x, p.y, p.dir, false);
+
+    projs.forEach(pr => { ctx.fillStyle = pr.c; ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2); ctx.fill(); });
+    efs.forEach(ef => {
+      ctx.strokeStyle = ef.c; ctx.lineWidth = 3; ctx.beginPath();
+      if (ef.tp === 'beam') ctx.strokeRect(ef.dir === 1 ? ef.x - 40 : ef.x - ef.sz, ef.y - 10, ef.sz + 40, 20);
+      else ctx.arc(ef.x, ef.y, ef.sz, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    txts.forEach(t => { ctx.fillStyle = t.c; ctx.font = 'bold 18px sans-serif'; ctx.fillText(t.txt, t.x, t.y); });
+
+    ctx.fillStyle = '#ff2244'; ctx.fillRect(20, 18, 220 * (p.hp / p.mhp), 16); ctx.strokeRect(20, 18, 220, 16);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('HP:' + p.hp + ' [' + (p.dual ? '二刀流' : '大剣') + '] ' + (p.cmb > 0 ? p.cmb + ' COMBO (+' + p.cmb + '%)' : ''), 20, 52);
+    ctx.fillStyle = '#d91632'; ctx.fillRect(340, 18, 520 * (b.hp / b.mhp), 18); ctx.strokeRect(340, 18, 520, 18);
+    ctx.fillStyle = '#fff'; ctx.fillText(b.name + ' (' + b.hp + '/' + b.mhp + ')', 340, 52);
+  }
+
+  function bind(id, fn, k) {
+    const el = document.getElementById(id);
+    const dn = e => { e.preventDefault(); if (k) keys[k] = true; if (fn && state === 'PLAY') fn(); };
+    const up = e => { e.preventDefault(); if (k) keys[k] = false; };
+    el.addEventListener('touchstart', dn, { passive: false }); el.addEventListener('touchend', up, { passive: false });
+    el.addEventListener('mousedown', dn); el.addEventListener('mouseup', up);
+  }
+  bind('bL', null, 'KeyA'); bind('bR', null, 'KeyD'); bind('bJ', jump); bind('bD', dodge);
+  bind('bDual', dual); bind('bN1', () => useN(0, false)); bind('bN2', () => useN(1, false));
+  bind('bS1', () => useS(0)); bind('bS2', () => useS(1)); bind('bP', parry); bind('bG', grapple);
+  document.getElementById('startBtn').onclick = startBattle;
+  document.getElementById('bMenu').onclick = toMenu;
+  document.getElementById('reBtn').onclick = toMenu;
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true; if (state !== 'PLAY') return;
+    if (e.code === 'KeyW' || e.code === 'Space') jump(); if (e.code === 'ShiftLeft') dodge();
+    if (e.code === 'KeyJ') useN(0, false); if (e.code === 'KeyK') useN(1, false);
+    if (e.code === 'KeyU') useS(0); if (e.code === 'KeyI') useS(1);
+    if (e.code === 'KeyL') parry(); if (e.code === 'KeyO') grapple(); if (e.code === 'KeyQ') dual();
+  });
+  window.addEventListener('keyup', e => keys[e.code] = false);
+
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+    if (state === 'PLAY') { update(dt); draw(); }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
